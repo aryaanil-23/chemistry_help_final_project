@@ -79,7 +79,8 @@ def index(state: State) -> Page:
 @route
 def history_page(state: State) -> Page:
     """
-    Creates a page where the user can view previous data calculated from previous inputs.
+    Creates a page where the user can view previous data calculated from previous inputs. Utilized
+    the .extend() method which unpacks an iterable and adds each element individually.
     
     Args:
         state(State): the current state of the program
