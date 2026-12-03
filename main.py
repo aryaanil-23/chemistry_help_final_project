@@ -9,12 +9,14 @@ set_site_information(
     description="""A website that calculates limiting reactants,
     theoretical/percent yields, and interprets enthalpy values from a given reaction""",
     sources="Thanks to the TAs, Profs, and my friends",
-    planning=["plan.pdf", "design.pdf"],
+    planning=["plan.pdf", "design.pdf", 'feedback.pdf', 'update.pdf'],
     links=["https://github.com/aryaanil-23/chemistry_help_final_project.git"]
 )
 hide_debug_information()
 set_website_framed(False)
 
+
+#dataclass definitions
 @dataclass
 class Compound:
     formula: str
@@ -22,9 +24,19 @@ class Compound:
     molar_mass: float
     coeff: int
     enthalpy: float
-
+    
+@dataclass
+class HistoryEntry:
+    reaction: str
+    desired_product: str
+    limiting_reactant: str
+    theoretical_yield: float
+    percent_yield: float
+    enthalpy_rxn: float
+        
 @dataclass
 class State:
+    reaction_text: str
     reactants: dict[str, Compound]
     products: dict[str, Compound]
     desired_product: str
@@ -33,10 +45,12 @@ class State:
     enthalpy_rxn: float
     current_reactant: int
     current_product: int
+    percent_yield: float
+    history: list[HistoryEntry]
     
-initial_state = State({}, {}, "", "", 0.0, 0.0, 0, 0)
+initial_state = State("",{}, {}, "", "", 0.0, 0.0, 0, 0, 0.0, [])
 
-#route function unit tests came from drafter, sorry they are so long :(
+#route functions + helper functions definitions
 @route
 def index(state: State) -> Page:
     """
@@ -51,29 +65,45 @@ def index(state: State) -> Page:
         route to the parse_reaction.
     """
     return Page(state, [
+        Header('Reaction Entry Page', 3),
+        "Welcome to your chemistry assistant that will help you do several reaction analyses.\n",
         "Enter a balanced reaction:\n",
-        Text("please enter coefficients a space off the molecule: example: 2 H2 + O2 -> 2 H2O", style_color="crimson"),
+        Text("Please enter coefficients a space off the molecule: \nexample: 2 H2 + O2 -> 2 H2O", style_color="crimson"),
         "\n",
         TextBox("reaction"),
-        Button("Continue", "format_reaction")
+        Button("Continue", "format_reaction"),
+        Button("View History", "history_page")
                
         ])
 
-assert_equal(index(State(reactants={}, products={}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0)),
-    Page(State(reactants={},
-          products={},
-          desired_product='',
-          limiting_reactant='',
-          theoretical_yield=0.0,
-          enthalpy_rxn=0.0,
-          current_reactant=0,
-          current_product=0), [
-        'Enter a balanced reaction:\n',
-        Text('please enter coefficients a space off the molecule: example: 2 H2 + O2 -> 2 H2O', style_color='crimson'),
-        '\n',
-        TextBox('reaction'),
-        Button('Continue', 'format_reaction'),
-    ]))
+@route
+def history_page(state: State) -> Page:
+    """
+    Creates a page where the user can view previous data calculated from previous inputs.
+    
+    Args:
+        state(State): the current state of the program
+    Returns:
+        Page: a page with the history details and a button that routes back to index.
+    """
+    contents = [
+        Header("History Page", 3)
+        ]
+    if not state.history:
+        contents.append("No previous reactions.")
+    else:
+        for entry in state.history:
+            contents.extend([
+                f"Reaction: {entry.reaction}\n",
+                f"Desired Product: {entry.desired_product}\n",
+                f"Limiting Reactant: {entry.limiting_reactant}\n",
+                f"Theoretical Yield: {round(entry.theoretical_yield, 3)} g\n",
+                f"Percent Yield: {round(entry.percent_yield)} %\n"
+                f"ΔHrxn: {round(entry.enthalpy_rxn, 2)} kJ/mol\n",
+                "--------------------\n"
+                ])
+    contents.append(Button('Return', 'index'))
+    return Page(state, contents) 
 
 def build_reaction(reaction_text: str) -> Reaction:
     """
@@ -123,7 +153,7 @@ def format_reaction(state: State, reaction: str) -> Page:
             "Error: No Reaction found!\n",
             Button("Back", "index")
             ])
-    
+    state.reaction_text = reaction
     formatted_rxn = build_reaction(reaction)
     for reactant_formula, coeff in formatted_rxn.reac.items():
         state.reactants[reactant_formula] = Compound(
@@ -151,6 +181,8 @@ def reactant_page(state: State) -> Page:
     """
     reactant_name = list(state.reactants.keys())[state.current_reactant]
     return Page(state, [
+        Header("Reactants Information Page",3),
+        "Please fill in the remaining information for your reactants. Feel free to look up any unknown values.\n",
         f"Reactant: {reactant_name} \n",
         
         "Mass(g):",
@@ -159,49 +191,10 @@ def reactant_page(state: State) -> Page:
         "\nEnthalpy(kJ/mol):",
         TextBox("enthalpy"),"\n",
         
-        Button("Next", "save_reactant"),
-        Button("Back", "index")
+        Button("Next", "save_reactant")
         
         ])
 
-assert_equal(format_reaction(
-    State(reactants={}, products={}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0),
-    'HCl + NaOH -> NaCl + H2O'),
-    Page(State(reactants={'HCl': Compound(formula='HCl',
-                                     mass_g=0.0,
-                                     molar_mass=36.458000000000006,
-                                     coeff=1,
-                                     enthalpy=0.0),
-                     'NaOH': Compound(formula='NaOH',
-                                      mass_g=0.0,
-                                      molar_mass=39.99676928,
-                                      coeff=1,
-                                      enthalpy=0.0)},
-          products={'H2O': Compound(formula='H2O',
-                                    mass_g=0.0,
-                                    molar_mass=18.015,
-                                    coeff=1,
-                                    enthalpy=0.0),
-                    'NaCl': Compound(formula='NaCl',
-                                     mass_g=0.0,
-                                     molar_mass=58.43976928000001,
-                                     coeff=1,
-                                     enthalpy=0.0)},
-          desired_product='',
-          limiting_reactant='',
-          theoretical_yield=0.0,
-          enthalpy_rxn=0.0,
-          current_reactant=0,
-          current_product=0), [
-        'Reactant: HCl \n',
-        'Mass(g):',
-        TextBox('mass'),
-        '\nEnthalpy(kJ/mol):',
-        TextBox('enthalpy'),
-        '\n',
-        Button('Next', 'save_reactant'),
-        Button('Back', 'index'),
-    ]))
 
 @route
 def save_reactant(state: State, mass: str, enthalpy: str) -> Page:
@@ -226,42 +219,7 @@ def save_reactant(state: State, mass: str, enthalpy: str) -> Page:
     if state.current_reactant >= len(state.reactants.keys()):
         return select_desired_product(state)
     return reactant_page(state)
-assert_equal(save_reactant(State(reactants={'HCl': Compound(formula='HCl', mass_g=0.0, molar_mass=36.458000000000006, coeff=1, enthalpy=0.0), 'NaOH': Compound(formula='NaOH', mass_g=0.0, molar_mass=39.99676928, coeff=1, enthalpy=0.0)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=1, enthalpy=0.0), 'NaCl': Compound(formula='NaCl', mass_g=0.0, molar_mass=58.43976928000001, coeff=1, enthalpy=0.0)}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0), '3', '-92.3'),
-    Page(State(reactants={'HCl': Compound(formula='HCl',
-                                     mass_g=3.0,
-                                     molar_mass=36.458000000000006,
-                                     coeff=1,
-                                     enthalpy=-92.3),
-                     'NaOH': Compound(formula='NaOH',
-                                      mass_g=0.0,
-                                      molar_mass=39.99676928,
-                                      coeff=1,
-                                      enthalpy=0.0)},
-          products={'H2O': Compound(formula='H2O',
-                                    mass_g=0.0,
-                                    molar_mass=18.015,
-                                    coeff=1,
-                                    enthalpy=0.0),
-                    'NaCl': Compound(formula='NaCl',
-                                     mass_g=0.0,
-                                     molar_mass=58.43976928000001,
-                                     coeff=1,
-                                     enthalpy=0.0)},
-          desired_product='',
-          limiting_reactant='',
-          theoretical_yield=0.0,
-          enthalpy_rxn=0.0,
-          current_reactant=1,
-          current_product=0), [
-        'Reactant: NaOH \n',
-        'Mass(g):',
-        TextBox('mass'),
-        '\nEnthalpy(kJ/mol):',
-        TextBox('enthalpy'),
-        '\n',
-        Button('Next', 'save_reactant'),
-        Button('Back', 'index'),
-    ]))
+
 
 @route
 def select_desired_product(state: State) -> Page:
@@ -276,6 +234,7 @@ def select_desired_product(state: State) -> Page:
         to the product_page
     """
     return Page(state, [
+        Header('Target Product Page', 3),
         "Select the desired product:",
         SelectBox("desired_product", list(state.products.keys())),
         
@@ -298,7 +257,8 @@ def product_page(state: State, desired_product: str) -> Page:
     state.desired_product = desired_product
     product_name = list(state.products.keys())[state.current_product]
     return Page(state, [
-        
+        Header("Products Information Page", 3),
+        "Please enter information for each product. Each product will be on a separate page.\n",
         f"Product: {product_name}\n",
         
         "Actual Yield(g) \n(input 0.0 if this product is not the Desired Product):\n",
@@ -308,45 +268,8 @@ def product_page(state: State, desired_product: str) -> Page:
         TextBox("enthalpy"), "\n",
         
         Button("Next", "save_product"),
-        Button("Back", "reactant_page")
+        Button("Back", "select_desired_product")
         ])
-
-assert_equal(product_page(State(reactants={'HCl': Compound(formula='HCl', mass_g=3.0, molar_mass=36.458000000000006, coeff=1, enthalpy=-92.3), 'NaOH': Compound(formula='NaOH', mass_g=3.0, molar_mass=39.99676928, coeff=1, enthalpy=-416.88)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=1, enthalpy=0.0), 'NaCl': Compound(formula='NaCl', mass_g=0.0, molar_mass=58.43976928000001, coeff=1, enthalpy=0.0)}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=2, current_product=0), 'NaCl'),
-    Page(State(reactants={'HCl': Compound(formula='HCl',
-                                     mass_g=3.0,
-                                     molar_mass=36.458000000000006,
-                                     coeff=1,
-                                     enthalpy=-92.3),
-                     'NaOH': Compound(formula='NaOH',
-                                      mass_g=3.0,
-                                      molar_mass=39.99676928,
-                                      coeff=1,
-                                      enthalpy=-416.88)},
-          products={'H2O': Compound(formula='H2O',
-                                    mass_g=0.0,
-                                    molar_mass=18.015,
-                                    coeff=1,
-                                    enthalpy=0.0),
-                    'NaCl': Compound(formula='NaCl',
-                                     mass_g=0.0,
-                                     molar_mass=58.43976928000001,
-                                     coeff=1,
-                                     enthalpy=0.0)},
-          desired_product='NaCl',
-          limiting_reactant='',
-          theoretical_yield=0.0,
-          enthalpy_rxn=0.0,
-          current_reactant=2,
-          current_product=0), [
-        'Product: H2O\n',
-        'Actual Yield(g) \n(input 0.0 if this product is not the Desired Product):\n',
-        TextBox('actual_yield'),
-        '\nEnthalpy(kJ/mol):',
-        TextBox('enthalpy'),
-        '\n',
-        Button('Next', 'save_product'),
-        Button('Back', 'reactant_page'),
-    ]))
 
 @route
 def save_product(state: State, actual_yield: str, enthalpy: str) -> Page:
@@ -371,43 +294,6 @@ def save_product(state: State, actual_yield: str, enthalpy: str) -> Page:
     if state.current_product >= len(state.products.keys()):
         return theoretical_yield_page(state)
     return product_page(state, state.desired_product)
-
-assert_equal(save_product(State(reactants={'HCl': Compound(formula='HCl', mass_g=3.0, molar_mass=36.458000000000006, coeff=1, enthalpy=-92.3), 'NaOH': Compound(formula='NaOH', mass_g=3.0, molar_mass=39.99676928, coeff=1, enthalpy=-416.88)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=1, enthalpy=0.0), 'NaCl': Compound(formula='NaCl', mass_g=0.0, molar_mass=58.43976928000001, coeff=1, enthalpy=0.0)}, desired_product='NaCl', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=2, current_product=0), '0.0', '-293'),
-    Page(State(reactants={'HCl': Compound(formula='HCl',
-                                     mass_g=3.0,
-                                     molar_mass=36.458000000000006,
-                                     coeff=1,
-                                     enthalpy=-92.3),
-                     'NaOH': Compound(formula='NaOH',
-                                      mass_g=3.0,
-                                      molar_mass=39.99676928,
-                                      coeff=1,
-                                      enthalpy=-416.88)},
-          products={'H2O': Compound(formula='H2O',
-                                    mass_g=0.0,
-                                    molar_mass=18.015,
-                                    coeff=1,
-                                    enthalpy=-293.0),
-                    'NaCl': Compound(formula='NaCl',
-                                     mass_g=0.0,
-                                     molar_mass=58.43976928000001,
-                                     coeff=1,
-                                     enthalpy=0.0)},
-          desired_product='NaCl',
-          limiting_reactant='',
-          theoretical_yield=0.0,
-          enthalpy_rxn=0.0,
-          current_reactant=2,
-          current_product=1), [
-        'Product: NaCl\n',
-        'Actual Yield(g) \n(input 0.0 if this product is not the Desired Product):\n',
-        TextBox('actual_yield'),
-        '\nEnthalpy(kJ/mol):',
-        TextBox('enthalpy'),
-        '\n',
-        Button('Next', 'save_product'),
-        Button('Back', 'reactant_page'),
-    ]))
     
 @route
 def theoretical_yield_page(state: State) -> Page:
@@ -451,16 +337,17 @@ def theoretical_yield_page(state: State) -> Page:
         state.limiting_reactant = limiting_reac.formula
         state.theoretical_yield = yield_current_reac
         
+        state.percent_yield = round((state.products[state.desired_product].mass_g/state.theoretical_yield)*100, 2)
     return Page(state, [
+            Header('Limiting Reactant and Yield Information Page',3),
             "The limiting reactant is:",
             state.limiting_reactant, '\n',
             "Theoretical yield:",
             round(state.theoretical_yield, 3), 'g\n',
-            "Percent_yield:",
-            round((state.products[state.desired_product].mass_g/state.theoretical_yield)*100, 2),
+            "Percent yield:",
+            state.percent_yield,
             "%\n",
-            Button("Next", "enthalpy_page"),
-            Button("Back", "product_page")
+            Button("Next", "enthalpy_page")
             ])
 @route
 def enthalpy_page(state: State) -> Page:
@@ -487,46 +374,354 @@ def enthalpy_page(state: State) -> Page:
     else:
         reaction_type = "Endothermic"
     return Page(state, [
+        Header("Heat of Reaction Page",3),
         "The heat of reaction is:",
         round(state.enthalpy_rxn,2), "kJ/mol",
         "\nThe reaction type is:", reaction_type,
         
-        Button("Return", "index")
+        Button("Return", "save_and_reset")
         ])
 
-assert_equal(enthalpy_page(State(reactants={'HCl': Compound(formula='HCl', mass_g=3.0, molar_mass=36.458000000000006, coeff=1, enthalpy=-92.3), 'NaOH': Compound(formula='NaOH', mass_g=3.0, molar_mass=39.99676928, coeff=1, enthalpy=-416.88)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=1, enthalpy=-293.0), 'NaCl': Compound(formula='NaCl', mass_g=4.0, molar_mass=58.43976928000001, coeff=1, enthalpy=-385.92)}, desired_product='NaCl', limiting_reactant='NaOH', theoretical_yield=4.3833367293409555, enthalpy_rxn=0.0, current_reactant=2, current_product=2)),
-    Page(State(reactants={'HCl': Compound(formula='HCl',
-                                     mass_g=3.0,
-                                     molar_mass=36.458000000000006,
-                                     coeff=1,
-                                     enthalpy=-92.3),
-                     'NaOH': Compound(formula='NaOH',
-                                      mass_g=3.0,
-                                      molar_mass=39.99676928,
-                                      coeff=1,
-                                      enthalpy=-416.88)},
-          products={'H2O': Compound(formula='H2O',
-                                    mass_g=0.0,
-                                    molar_mass=18.015,
+
+@route
+def save_and_reset(state: State) -> Page:
+    """
+    Saves entry to the history of the state and resets the state to initial so that users can input
+    same reaction more than once.
+    """
+    state.history.append(
+        HistoryEntry(
+            state.reaction_text,
+            state.desired_product,
+            state.limiting_reactant,
+            state.theoretical_yield,
+            state.percent_yield,
+            state.enthalpy_rxn
+            )
+        )
+    return index(State("",{}, {}, "", "", 0.0, 0.0, 0, 0, 0.0, state.history))
+
+#route functions tests from Drafter
+
+assert_equal(index(State(reaction_text='', reactants={}, products={}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0, percent_yield=0.0, history=[HistoryEntry(reaction='2 H2 + O2 -> 2 H2O', desired_product='H2O', limiting_reactant='O2', theoretical_yield=3.3780236264766548, percent_yield=59.21, enthalpy_rxn=-247.84000000000003)])),
+    Page(State(reaction_text='',
+          reactants={},
+          products={},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=0,
+          current_product=0,
+          percent_yield=0.0,
+          history=[HistoryEntry(reaction='2 H2 + O2 -> 2 H2O',
+                                desired_product='H2O',
+                                limiting_reactant='O2',
+                                theoretical_yield=3.3780236264766548,
+                                percent_yield=59.21,
+                                enthalpy_rxn=-247.84000000000003)]), [
+        Header('Reaction Entry Page', 3),
+        ('Welcome to your chemistry assistant that will help you do several reaction '
+         'analyses.\n'),
+        'Enter a balanced reaction:\n',
+        Text('Please enter coefficients a space off the molecule: \nexample: 2 H2 + O2 -> 2 H2O', style_color='crimson'),
+        '\n',
+        TextBox('reaction'),
+        Button('Continue', 'format_reaction'),
+        Button('View History', 'history_page'),
+    ]))
+
+assert_equal(history_page(State(reaction_text='', reactants={}, products={}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0, percent_yield=0.0, history=[HistoryEntry(reaction='2 H2 + O2 -> 2 H2O', desired_product='H2O', limiting_reactant='O2', theoretical_yield=3.3780236264766548, percent_yield=59.21, enthalpy_rxn=-247.84000000000003)])),
+    Page(State(reaction_text='',
+          reactants={},
+          products={},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=0,
+          current_product=0,
+          percent_yield=0.0,
+          history=[HistoryEntry(reaction='2 H2 + O2 -> 2 H2O',
+                                desired_product='H2O',
+                                limiting_reactant='O2',
+                                theoretical_yield=3.3780236264766548,
+                                percent_yield=59.21,
+                                enthalpy_rxn=-247.84000000000003)]), [
+        Header('History Page', 3),
+        'Reaction: 2 H2 + O2 -> 2 H2O\n',
+        'Desired Product: H2O\n',
+        'Limiting Reactant: O2\n',
+        'Theoretical Yield: 3.378 g\n',
+        'Percent Yield: 59 %\nΔHrxn: -247.84 kJ/mol\n',
+        '--------------------\n',
+        Button('Return', 'index'),
+    ]))
+
+assert_equal(save_and_reset(State(reaction_text='2 H2 + O2 -> 2 H2O', reactants={'H2': Compound(formula='H2', mass_g=3.0, molar_mass=2.016, coeff=2, enthalpy=-263.0), 'O2': Compound(formula='O2', mass_g=3.0, molar_mass=31.998, coeff=1, enthalpy=2.0)}, products={'H2O': Compound(formula='H2O', mass_g=2.0, molar_mass=18.015, coeff=2, enthalpy=-385.92)}, desired_product='H2O', limiting_reactant='O2', theoretical_yield=3.3780236264766548, enthalpy_rxn=-247.84000000000003, current_reactant=2, current_product=1, percent_yield=59.21, history=[])),
+    Page(State(reaction_text='',
+          reactants={},
+          products={},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=0,
+          current_product=0,
+          percent_yield=0.0,
+          history=[HistoryEntry(reaction='2 H2 + O2 -> 2 H2O',
+                                desired_product='H2O',
+                                limiting_reactant='O2',
+                                theoretical_yield=3.3780236264766548,
+                                percent_yield=59.21,
+                                enthalpy_rxn=-247.84000000000003)]), [
+        Header('Reaction Entry Page', 3),
+        ('Welcome to your chemistry assistant that will help you do several reaction '
+         'analyses.\n'),
+        'Enter a balanced reaction:\n',
+        Text('Please enter coefficients a space off the molecule: \nexample: 2 H2 + O2 -> 2 H2O', style_color='crimson'),
+        '\n',
+        TextBox('reaction'),
+        Button('Continue', 'format_reaction'),
+        Button('View History', 'history_page'),
+    ]))
+
+assert_equal(enthalpy_page(State(reaction_text='2 H2 + O2 -> 2 H2O', reactants={'H2': Compound(formula='H2', mass_g=3.0, molar_mass=2.016, coeff=2, enthalpy=-263.0), 'O2': Compound(formula='O2', mass_g=3.0, molar_mass=31.998, coeff=1, enthalpy=2.0)}, products={'H2O': Compound(formula='H2O', mass_g=2.0, molar_mass=18.015, coeff=2, enthalpy=-385.92)}, desired_product='H2O', limiting_reactant='O2', theoretical_yield=3.3780236264766548, enthalpy_rxn=0.0, current_reactant=2, current_product=1, percent_yield=59.21, history=[])),
+    Page(State(reaction_text='2 H2 + O2 -> 2 H2O',
+          reactants={'H2': Compound(formula='H2',
+                                    mass_g=3.0,
+                                    molar_mass=2.016,
+                                    coeff=2,
+                                    enthalpy=-263.0),
+                     'O2': Compound(formula='O2',
+                                    mass_g=3.0,
+                                    molar_mass=31.998,
                                     coeff=1,
-                                    enthalpy=-293.0),
-                    'NaCl': Compound(formula='NaCl',
-                                     mass_g=4.0,
-                                     molar_mass=58.43976928000001,
-                                     coeff=1,
-                                     enthalpy=-385.92)},
-          desired_product='NaCl',
-          limiting_reactant='NaOH',
-          theoretical_yield=4.3833367293409555,
-          enthalpy_rxn=-169.74000000000007,
+                                    enthalpy=2.0)},
+          products={'H2O': Compound(formula='H2O',
+                                    mass_g=2.0,
+                                    molar_mass=18.015,
+                                    coeff=2,
+                                    enthalpy=-385.92)},
+          desired_product='H2O',
+          limiting_reactant='O2',
+          theoretical_yield=3.3780236264766548,
+          enthalpy_rxn=-247.84000000000003,
           current_reactant=2,
-          current_product=2), [
+          current_product=1,
+          percent_yield=59.21,
+          history=[]), [
+        Header('Heat of Reaction Page', 3),
         'The heat of reaction is:',
-        -169.74,
+        -247.84,
         'kJ/mol',
         '\nThe reaction type is:',
         'Exothermic',
-        Button('Return', 'index'),
+        Button('Return', 'save_and_reset'),
+    ]))
+
+assert_equal(save_product(State(reaction_text='2 H2 + O2 -> 2 H2O', reactants={'H2': Compound(formula='H2', mass_g=3.0, molar_mass=2.016, coeff=2, enthalpy=-263.0), 'O2': Compound(formula='O2', mass_g=3.0, molar_mass=31.998, coeff=1, enthalpy=2.0)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=2, enthalpy=0.0)}, desired_product='H2O', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=2, current_product=0, percent_yield=0.0, history=[]), '2', '-385.92'),
+    Page(State(reaction_text='2 H2 + O2 -> 2 H2O',
+          reactants={'H2': Compound(formula='H2',
+                                    mass_g=3.0,
+                                    molar_mass=2.016,
+                                    coeff=2,
+                                    enthalpy=-263.0),
+                     'O2': Compound(formula='O2',
+                                    mass_g=3.0,
+                                    molar_mass=31.998,
+                                    coeff=1,
+                                    enthalpy=2.0)},
+          products={'H2O': Compound(formula='H2O',
+                                    mass_g=2.0,
+                                    molar_mass=18.015,
+                                    coeff=2,
+                                    enthalpy=-385.92)},
+          desired_product='H2O',
+          limiting_reactant='O2',
+          theoretical_yield=3.3780236264766548,
+          enthalpy_rxn=0.0,
+          current_reactant=2,
+          current_product=1,
+          percent_yield=59.21,
+          history=[]), [
+        Header('Limiting Reactant and Yield Information Page', 3),
+        'The limiting reactant is:',
+        'O2',
+        '\n',
+        'Theoretical yield:',
+        3.378,
+        'g\n',
+        'Percent yield:',
+        59.21,
+        '%\n',
+        Button('Next', 'enthalpy_page'),
+    ]))
+
+assert_equal(product_page(State(reaction_text='2 H2 + O2 -> 2 H2O', reactants={'H2': Compound(formula='H2', mass_g=3.0, molar_mass=2.016, coeff=2, enthalpy=-263.0), 'O2': Compound(formula='O2', mass_g=3.0, molar_mass=31.998, coeff=1, enthalpy=2.0)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=2, enthalpy=0.0)}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=2, current_product=0, percent_yield=0.0, history=[]), 'H2O'),
+    Page(State(reaction_text='2 H2 + O2 -> 2 H2O',
+          reactants={'H2': Compound(formula='H2',
+                                    mass_g=3.0,
+                                    molar_mass=2.016,
+                                    coeff=2,
+                                    enthalpy=-263.0),
+                     'O2': Compound(formula='O2',
+                                    mass_g=3.0,
+                                    molar_mass=31.998,
+                                    coeff=1,
+                                    enthalpy=2.0)},
+          products={'H2O': Compound(formula='H2O',
+                                    mass_g=0.0,
+                                    molar_mass=18.015,
+                                    coeff=2,
+                                    enthalpy=0.0)},
+          desired_product='H2O',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=2,
+          current_product=0,
+          percent_yield=0.0,
+          history=[]), [
+        Header('Products Information Page', 3),
+        ('Please enter information for each product. Each product will be on a '
+         'separate page.\n'),
+        'Product: H2O\n',
+        'Actual Yield(g) \n(input 0.0 if this product is not the Desired Product):\n',
+        TextBox('actual_yield'),
+        '\nEnthalpy(kJ/mol):',
+        TextBox('enthalpy'),
+        '\n',
+        Button('Next', 'save_product'),
+        Button('Back', 'select_desired_product'),
+    ]))
+
+assert_equal(save_reactant(State(reaction_text='2 H2 + O2 -> 2 H2O', reactants={'H2': Compound(formula='H2', mass_g=3.0, molar_mass=2.016, coeff=2, enthalpy=-263.0), 'O2': Compound(formula='O2', mass_g=0.0, molar_mass=31.998, coeff=1, enthalpy=0.0)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=2, enthalpy=0.0)}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=1, current_product=0, percent_yield=0.0, history=[]), '3', '2'),
+    Page(State(reaction_text='2 H2 + O2 -> 2 H2O',
+          reactants={'H2': Compound(formula='H2',
+                                    mass_g=3.0,
+                                    molar_mass=2.016,
+                                    coeff=2,
+                                    enthalpy=-263.0),
+                     'O2': Compound(formula='O2',
+                                    mass_g=3.0,
+                                    molar_mass=31.998,
+                                    coeff=1,
+                                    enthalpy=2.0)},
+          products={'H2O': Compound(formula='H2O',
+                                    mass_g=0.0,
+                                    molar_mass=18.015,
+                                    coeff=2,
+                                    enthalpy=0.0)},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=2,
+          current_product=0,
+          percent_yield=0.0,
+          history=[]), [
+        Header('Target Product Page', 3),
+        'Select the desired product:',
+        SelectBox('desired_product', ['H2O'], ''),
+        Button('Next', 'product_page'),
+    ]))
+
+assert_equal(save_reactant(State(reaction_text='2 H2 + O2 -> 2 H2O', reactants={'H2': Compound(formula='H2', mass_g=0.0, molar_mass=2.016, coeff=2, enthalpy=0.0), 'O2': Compound(formula='O2', mass_g=0.0, molar_mass=31.998, coeff=1, enthalpy=0.0)}, products={'H2O': Compound(formula='H2O', mass_g=0.0, molar_mass=18.015, coeff=2, enthalpy=0.0)}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0, percent_yield=0.0, history=[]), '3', '-263'),
+    Page(State(reaction_text='2 H2 + O2 -> 2 H2O',
+          reactants={'H2': Compound(formula='H2',
+                                    mass_g=3.0,
+                                    molar_mass=2.016,
+                                    coeff=2,
+                                    enthalpy=-263.0),
+                     'O2': Compound(formula='O2',
+                                    mass_g=0.0,
+                                    molar_mass=31.998,
+                                    coeff=1,
+                                    enthalpy=0.0)},
+          products={'H2O': Compound(formula='H2O',
+                                    mass_g=0.0,
+                                    molar_mass=18.015,
+                                    coeff=2,
+                                    enthalpy=0.0)},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=1,
+          current_product=0,
+          percent_yield=0.0,
+          history=[]), [
+        Header('Reactants Information Page', 3),
+        ('Please fill in the remaining information for your reactants. Feel free to '
+         'look up any unknown values.\n'),
+        'Reactant: O2 \n',
+        'Mass(g):',
+        TextBox('mass'),
+        '\nEnthalpy(kJ/mol):',
+        TextBox('enthalpy'),
+        '\n',
+        Button('Next', 'save_reactant')
+    ]))
+
+assert_equal(format_reaction(State(reaction_text='', reactants={}, products={}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0, percent_yield=0.0, history=[]), '2 H2 + O2 -> 2 H2O'),
+    Page(State(reaction_text='2 H2 + O2 -> 2 H2O',
+          reactants={'H2': Compound(formula='H2',
+                                    mass_g=0.0,
+                                    molar_mass=2.016,
+                                    coeff=2,
+                                    enthalpy=0.0),
+                     'O2': Compound(formula='O2',
+                                    mass_g=0.0,
+                                    molar_mass=31.998,
+                                    coeff=1,
+                                    enthalpy=0.0)},
+          products={'H2O': Compound(formula='H2O',
+                                    mass_g=0.0,
+                                    molar_mass=18.015,
+                                    coeff=2,
+                                    enthalpy=0.0)},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=0,
+          current_product=0,
+          percent_yield=0.0,
+          history=[]), [
+        Header('Reactants Information Page', 3),
+        ('Please fill in the remaining information for your reactants. Feel free to '
+         'look up any unknown values.\n'),
+        'Reactant: H2 \n',
+        'Mass(g):',
+        TextBox('mass'),
+        '\nEnthalpy(kJ/mol):',
+        TextBox('enthalpy'),
+        '\n',
+        Button('Next', 'save_reactant')
+    ]))
+
+assert_equal(index(State(reaction_text='', reactants={}, products={}, desired_product='', limiting_reactant='', theoretical_yield=0.0, enthalpy_rxn=0.0, current_reactant=0, current_product=0, percent_yield=0.0, history=[])),
+    Page(State(reaction_text='',
+          reactants={},
+          products={},
+          desired_product='',
+          limiting_reactant='',
+          theoretical_yield=0.0,
+          enthalpy_rxn=0.0,
+          current_reactant=0,
+          current_product=0,
+          percent_yield=0.0,
+          history=[]), [
+        Header('Reaction Entry Page', 3),
+        ('Welcome to your chemistry assistant that will help you do several reaction '
+         'analyses.\n'),
+        'Enter a balanced reaction:\n',
+        Text('Please enter coefficients a space off the molecule: \nexample: 2 H2 + O2 -> 2 H2O', style_color='crimson'),
+        '\n',
+        TextBox('reaction'),
+        Button('Continue', 'format_reaction'),
+        Button('View History', 'history_page'),
     ]))
 
 start_server(initial_state)
